@@ -1,0 +1,37 @@
+# Render Blueprint: creates the SmartStore API web service.
+# The database lives on Neon (free, no expiry); paste its connection string into DATABASE_URL.
+services:
+  - type: web
+    name: smartstore-api
+    runtime: node
+    plan: free
+    buildCommand: >-
+      npm ci &&
+      (python3 -m venv Microservices/venv && Microservices/venv/bin/pip install -q boto3 python-dotenv
+      || echo "Python setup skipped: invoice scanning will be unavailable")
+    # Runs pending migrations, then starts the server
+    startCommand: npm run migrate up && npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        sync: false # Neon connection string (keep ?sslmode=require)
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        value: https://celebrated-marshmallow-e66859.netlify.app
+      - key: FRONTEND_URL
+        value: https://celebrated-marshmallow-e66859.netlify.app
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASS
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_REGION
+        value: us-east-1
+      - key: S3_BUCKET_NAME
+        sync: false
