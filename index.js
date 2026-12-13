@@ -13,11 +13,11 @@ const staffRoute = require('./Routes/StaffRoute');
 const schdeuleRoute = require('./Routes/ScheduleRoute');
 const taskRoute = require('./Routes/TaskRoute');
 const invoiceRoute = require('./Routes/InvoiceRoute');
-// const invoiceTypeRoute = require('./Routes/InvoiceTypeRoutes');
+const invoiceTypeRoute = require('./Routes/InvoiceTypeRoute');
 const operatinfCostRoutes = require('./Routes/OperatingRoute');
 const salesAndProfileRoutes = require('./Routes/SalesReportRoute');
 const DashboardRoutes = require('./Routes/DashboardRoute');
-// const CustomerRoutes = require('./Routes/CustomerRoutes');
+const CustomerRoutes = require('./Routes/CustomerRoute');
 
 // const storage = multer.memoryStorage();
 // const upload = multer({ storage: storage });
@@ -50,11 +50,11 @@ app.use('/staff', staffRoute);
 app.use('/schedule', schdeuleRoute);
 app.use('/task', taskRoute);
 app.use('/invoice', invoiceRoute);
-// app.use('/invoiceType', invoiceTypeRoute);
+app.use('/invoiceType', invoiceTypeRoute);
 app.use('/operatingCost', operatinfCostRoutes);
 app.use('/salesAndProfile', salesAndProfileRoutes);
 app.use('/dashboard', DashboardRoutes);
-// app.use('/customer', CustomerRoutes);
+app.use('/customer', CustomerRoutes);
 
 app.listen(SERVER_PORT, () => console.log(`App listening on ${SERVER_PORT}`));
 module.exports = { query, pool };
