@@ -94,10 +94,10 @@ const OwnerDashboard = async (req, res) => {
             JOIN users ON users.id = s.user_id
             WHERE s.store_id = $1
               AND shift_date >= $2
-            ORDER BY shift_date ASC, start_time ASC
-            LIMIT 5;
+              AND shift_date <= $3
+            ORDER BY shift_date ASC, start_time ASC;
         `;
-        const futureSchedule = await pool.query(scheduleQuery, [storeId, today]);
+        const futureSchedule = await pool.query(scheduleQuery, [storeId, today, endDate]);
 
         const tasksQuery = `
             SELECT 
@@ -111,8 +111,7 @@ const OwnerDashboard = async (req, res) => {
             LEFT JOIN users u2 ON u2.id = t."assignedBy"
             WHERE t.store_id = $1
                 AND t.status = 'Pending'
-            ORDER BY t.created_at DESC
-            LIMIT 5;
+            ORDER BY t.created_at DESC;
         `;
         const pendingTasks = await pool.query(tasksQuery, [storeId]);
 

@@ -1,13 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const verifyToken = require("../Middlewares/uservalidation");
-const authorizedRoles = require("../middlewares/roleMiddleware");
+const storeAccess = require('../Middlewares/storeAccess');
+const authorizedRoles = require("../Middlewares/roleMiddleware");
 const TaskController = require('../Controller/TaskController');
 
 //To Search tasks
 router.get(
     '/:storeId/search',
     verifyToken,
+    storeAccess(),
     TaskController.searchTask
 )
 
@@ -15,6 +17,7 @@ router.get(
 router.get(
     '/:storeId/filter',
     verifyToken,
+    storeAccess(),
     TaskController.filterTask
 )
 
@@ -22,6 +25,7 @@ router.get(
 router.post(
     '/create-task/:storeId',
     verifyToken,
+    storeAccess(),
     TaskController.createTask
 )
 
@@ -29,6 +33,7 @@ router.post(
 router.get(
     '/get/:storeId',
     verifyToken,
+    storeAccess(),
     TaskController.getTask
 )
 
@@ -36,6 +41,7 @@ router.get(
 router.put(
     '/:storeId/taskId/:id',
     verifyToken,
+    storeAccess(),
     TaskController.editTask
 )
 
@@ -43,6 +49,7 @@ router.put(
 router.delete(
     '/:storeId/taskId/:id',
     verifyToken,
+    storeAccess(),
     TaskController.deleteTask
 )
 

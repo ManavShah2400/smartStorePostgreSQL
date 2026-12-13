@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "migrate": "node-pg-migrate -c migration.config.js"
+    "migrate": "node-pg-migrate -m migrations"
   },
   "keywords": [],
   "author": "",
@@ -22,13 +22,15 @@
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "joi": "^18.0.2",
+    "jsonwebtoken": "^9.0.3",
     "moment": "^2.30.1",
     "multer": "^2.0.2",
+    "node-pg-migrate": "^8.0.3",
     "nodemailer": "^7.0.10",
     "pg": "^8.16.3",
     "string-similarity": "^4.0.4"
   },
-  "devDependencies": {
-    "node-pg-migrate": "^8.0.3"
+  "engines": {
+    "node": ">=20"
   }
 }

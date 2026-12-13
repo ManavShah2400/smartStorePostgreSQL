@@ -30,7 +30,10 @@ const getTask = async (req, res) => {
         if (!storeId) return res.status(400).json({ message: "Invalid Store id", success: false });
 
         const { rows: taskResult } = await pool.query(
-            `SELECT * FROM tasks WHERE store_id = $1`,
+            `SELECT t.*, u.name AS assigned_to_name
+             FROM tasks t LEFT JOIN users u ON u.id = t."assignedTo"
+             WHERE t.store_id = $1
+             ORDER BY t.id`,
             [storeId]
         );
 
@@ -56,11 +59,9 @@ const editTask = async (req, res) => {
         const values = [];
         let index = 1;
         for (const [key, value] of Object.entries(updateData)) {
-            // Map camelCase frontend fields to snake_case DB columns if needed
-            const column = key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
-
-            if (allowedColumns.includes(column)) {
-                setClauses.push(`${column} = $${index}`);
+            // These columns are camelCase in the DB, so use them as they are, quoted
+            if (allowedColumns.includes(key)) {
+                setClauses.push(`"${key}" = $${index}`);
                 values.push(value);
                 index++;
             }
@@ -175,16 +176,18 @@ const searchTask = async (req, res) => {
     const { storeId } = req.params;
     try {
         if (!storeId) return res.status(400).json({ message: "Invalid Store Id", success: false });
-        let sql = `SELECT * FROM tasks WHERE store_id = $1`;
+        let sql = `SELECT t.*, u.name AS assigned_to_name
+            FROM tasks t LEFT JOIN users u ON u.id = t."assignedTo"
+            WHERE t.store_id = $1`;
         const values = [storeId];
         let index = 2;
 
         if (query) {
             sql += ` AND (
-                title ILIKE $${index} OR 
-                description ILIKE $${index} OR 
-                note ILIKE $${index} OR 
-                status ILIKE $${index}
+                t.title ILIKE $${index} OR
+                t.description ILIKE $${index} OR
+                t.note ILIKE $${index} OR
+                t.status ILIKE $${index}
             )`;
             values.push(`%${query}%`);
         }

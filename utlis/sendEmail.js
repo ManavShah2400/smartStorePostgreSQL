@@ -25,7 +25,9 @@ const sendEmail = async (to, subject, text) => {
     
   } catch (error) {
     console.error("Error sending email", error);
-    throw new Error("Email could not be sent");
+    const failure = new Error("Email could not be sent");
+    failure.code = 'EMAIL_FAILED'; // lets callers tell this apart from other errors
+    throw failure;
   }
 };
 

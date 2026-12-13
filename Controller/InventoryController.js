@@ -1,4 +1,20 @@
 const pool = require('../db');
+const stockStatusSql = require('../utlis/stockStatus');
+
+const DEFAULT_MARKUP = 25; // percent, same default as the invoice screen
+
+// category lives on the shared items table
+const INVENTORY_SELECT = `
+    SELECT si.*, i.category
+    FROM store_inventory si
+    JOIN items i ON i.id = si.item_id
+    WHERE si.store_id = $1`;
+
+const toNumber = (value) => {
+    if (value === null || value === undefined || value === '') return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+};
 
 const addItem = async (req, res) => {
     try {
@@ -60,29 +76,20 @@ const addItem = async (req, res) => {
             [store_id, item_id]
         );
 
-        console.log(storeInv);
-
         if (storeInv.rows.length > 0) {
             return res.status(400).json({ message: "Item already exists in inventory" });
         }
-
-        const status =
-            quantity > threshold
-                ? 'In Stock'
-                : quantity < threshold
-                    ? 'Low Stock'
-                    : 'Out of Stock';
 
         // 5. Insert into store inventory
         await pool.query(
             `INSERT INTO store_inventory 
             (store_id, item_id, store_item_name, store_item_sku, cost_price,
             package_size, sell_price, markup, quantity, threshold, status)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::int,$10::int,${stockStatusSql('$9::int', '$10::int')})`,
             [
                 store_id, item_id, store_item_name, store_item_sku,
                 cost_price, package_size, sell_price, markup,
-                quantity, threshold, status
+                toNumber(quantity) ?? 0, toNumber(threshold) ?? 0
             ]
         );
 
@@ -110,67 +117,78 @@ const bulkUpdateInventory = async (req, res) => {
             const invoice = item.invoice_item;
             const match = item.matched_item;
 
-            const noMatch = !match || !match.id;
-            // You MUST make sure unmatched items return match = null or empty.
+            if (!invoice?.item_name) {
+                await client.query("ROLLBACK");
+                return res.status(400).json({ success: false, message: "Every item needs an invoice_item with an item_name" });
+            }
 
-            if (noMatch) {
-                // -------------------------------------------------------
-                // CASE A: NO MATCH → Create global item + store inventory
-                // -------------------------------------------------------
+            const costPrice = toNumber(invoice.unit_price); // what the store pays the vendor
+            const sellPrice = toNumber(invoice.sell_price); // only set when the caller chose one
+            const quantityValue = toNumber(invoice.quantity);
+            const quantity = quantityValue === null ? null : Math.round(quantityValue);
 
-                const insertItemRes = await client.query(
+            // Exact matches return the store_inventory row (id); fuzzy ones return the same id as itemId
+            const inventoryId = match?.id ?? match?.itemId;
+
+            if (inventoryId) {
+                // -------------------------------------------------------
+                // MATCH → update this store's row. Anything the invoice
+                // does not mention keeps its current value.
+                // -------------------------------------------------------
+                const { rowCount } = await client.query(
+                    `UPDATE store_inventory
+                     SET cost_price = COALESCE($1, cost_price),
+                         sell_price = COALESCE($2, sell_price),
+                         package_size = COALESCE(package_size, $3),
+                         quantity = COALESCE($4::int, quantity),
+                         status = ${stockStatusSql('COALESCE($4::int, quantity)')},
+                         last_updated = NOW()
+                     WHERE id = $5 AND store_id = $6`,
+                    [costPrice, sellPrice, invoice.size, quantity, inventoryId, storeId]
+                );
+                if (rowCount === 0) {
+                    await client.query("ROLLBACK");
+                    return res.status(404).json({ success: false, message: `Inventory item not found for "${invoice.item_name}"` });
+                }
+                continue;
+            }
+
+            // -------------------------------------------------------
+            // NO MATCH → find or create the global item, then stock it
+            // -------------------------------------------------------
+            const sku = invoice.vendor_item_id || null;
+            const { rows: sameSku } = await client.query(
+                `SELECT id, LOWER(TRIM(name)) = LOWER(TRIM($2)) AS same_name FROM items WHERE sku = $1`,
+                [sku, invoice.item_name]
+            );
+
+            let itemId = sameSku[0]?.same_name ? sameSku[0].id : null;
+            if (!itemId) {
+                // Vendor codes are not unique between vendors, so leave the global sku
+                // empty when another product already uses it
+                const { rows } = await client.query(
                     `INSERT INTO items (name, sku, package_size, plu)
                      VALUES ($1, $2, $3, $4)
                      RETURNING id`,
-                    [
-                        invoice.item_name,
-                        invoice.vendor_item_id,
-                        invoice.size,
-                        invoice.vendor_item_id
-                    ]
+                    [invoice.item_name, sameSku.length ? null : sku, invoice.size, sku]
                 );
-
-                const newItemId = insertItemRes.rows[0].id;
-
-                await client.query(
-                    `INSERT INTO store_inventory
-                     (store_id, item_id, store_item_name, store_item_sku, sell_price, package_size, quantity)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-                    [
-                        storeId,
-                        newItemId,
-                        invoice.item_name,
-                        invoice.vendor_item_id,
-                        invoice.unit_price,
-                        invoice.size,
-                        invoice.quantity || 0
-                    ]
-                );
-
-            } else {
-                // -------------------------------------------------------
-                // CASE B: MATCH → ONLY update store_inventory
-                // -------------------------------------------------------
-
-                await client.query(
-                    `UPDATE store_inventory
-                     SET sell_price = $1,
-                         package_size = $2,
-                         quantity = $3,
-                         store_item_name = $4,
-                         last_updated = NOW()
-                     WHERE store_id = $5
-                       AND item_id = $6`,
-                    [
-                        invoice.unit_price,
-                        invoice.size,
-                        invoice.quantity || 0,
-                        invoice.item_name,
-                        storeId,
-                        match.id
-                    ]
-                );
+                itemId = rows[0].id;
             }
+
+            const newSellPrice = sellPrice
+                ?? (costPrice === null ? null : Number((costPrice * (1 + DEFAULT_MARKUP / 100)).toFixed(2)));
+
+            await client.query(
+                `INSERT INTO store_inventory
+                 (store_id, item_id, store_item_name, store_item_sku, cost_price, sell_price, package_size, quantity, status)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::int, 0), ${stockStatusSql('$8::int', '0')})
+                 ON CONFLICT (store_id, item_id) DO UPDATE
+                 SET cost_price = COALESCE(EXCLUDED.cost_price, store_inventory.cost_price),
+                     quantity = COALESCE($8::int, store_inventory.quantity),
+                     status = ${stockStatusSql('COALESCE($8::int, store_inventory.quantity)', 'store_inventory.threshold')},
+                     last_updated = NOW()`,
+                [storeId, itemId, invoice.item_name, sku, costPrice, newSellPrice, invoice.size, quantity]
+            );
         }
 
         await client.query("COMMIT");
@@ -202,7 +220,7 @@ const getInventoryItem = async (req, res) => {
 
         //Get inventory
         const { rows: inventoryResult } = await pool.query(
-            `SELECT * FROM store_inventory WHERE store_id = $1 ORDER BY id OFFSET $2 LIMIT $3`,
+            `${INVENTORY_SELECT} ORDER BY si.id OFFSET $2 LIMIT $3`,
             [storeId, offset, limit]
         );
 
@@ -239,16 +257,16 @@ const getLowStockInventory = async (req, res) => {
 
         //Get low stock Inventory
         const { rows: inventoryResult } = await pool.query(
-            `SELECT * FROM store_inventory WHERE store_id = $1 AND status != 'In Stock' ORDER BY id OFFSET $2 LIMIT $3`,
+            `${INVENTORY_SELECT} AND COALESCE(si.quantity, 0) <= COALESCE(si.threshold, 0) ORDER BY si.id OFFSET $2 LIMIT $3`,
             [storeId, offset, limit]
         );
 
         //Get totalLength
         const { rows: countRows } = await pool.query(
-            `SELECT COUNT(*) FROM store_inventory WHERE store_id = $1`,
+            `SELECT COUNT(*) FROM store_inventory
+             WHERE store_id = $1 AND COALESCE(quantity, 0) <= COALESCE(threshold, 0)`,
             [storeId]
         );
-        console.log(countRows);
         const totalLength = parseInt(countRows[0].count, 10);
         res.status(200).json({
             message: "Low inventory fetched successfully",
@@ -276,23 +294,39 @@ const editInventory = async (req, res) => {
         if (!updateData || !Object.keys(updateData).length) {
             return res.status(400).json({ message: "No fields provided to update", success: false });
         }
-        const allowedColumns = ['store_item_name', 'store_item_sku', 'category', 'cost_price', 'package_size',
+        const allowedColumns = ['store_item_name', 'store_item_sku', 'cost_price', 'package_size',
             'sell_price', 'markup', 'quantity', 'threshold', 'status'];
         const setClauses = [];
         const values = [];
         let index = 1;
+        const placeholders = {};
 
         for (const [key, value] of Object.entries(updateData)) {
             // Map camelCase frontend fields to snake_case DB columns if needed
             const column = key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
 
             if (allowedColumns.includes(column)) {
+                placeholders[column] = `$${index}`;
                 setClauses.push(`${column} = $${index}`);
                 values.push(value);
                 index++;
             }
         }
-        if (!setClauses.length) {
+        if (placeholders.quantity || placeholders.threshold) {
+            // Stock changed, so work the status out again instead of trusting the caller
+            const status = stockStatusSql(
+                placeholders.quantity ? `${placeholders.quantity}::int` : 'quantity',
+                placeholders.threshold ? `${placeholders.threshold}::int` : 'threshold'
+            );
+            const given = setClauses.findIndex((clause) => clause.startsWith('status ='));
+            if (given !== -1) {
+                // keep the parameter in use, Postgres rejects unused ones
+                setClauses[given] = `status = COALESCE(${status}, ${placeholders.status})`;
+            } else {
+                setClauses.push(`status = ${status}`);
+            }
+        }
+        if (!setClauses.length && updateData.category === undefined) {
             return res.status(400).json({ message: "No valid fields to update", success: false });
         }
 
@@ -314,7 +348,19 @@ const editInventory = async (req, res) => {
             return res.status(404).json({ message: "Item not found", success: false });
         }
 
-        res.status(200).json({ message: "Item updated successfully", success: true, data: rows[0] });
+        if (updateData.category !== undefined) {
+            // items is shared between stores: only change it when no other store stocks this item
+            await pool.query(
+                `UPDATE items SET category = $1, updated_at = NOW()
+                 WHERE id = $2 AND NOT EXISTS (
+                     SELECT 1 FROM store_inventory WHERE item_id = $2 AND store_id <> $3
+                 )`,
+                [updateData.category, rows[0].item_id, storeId]
+            );
+        }
+        const { rows: item } = await pool.query(`${INVENTORY_SELECT} AND si.id = $2`, [storeId, id]);
+
+        res.status(200).json({ message: "Item updated successfully", success: true, data: item[0] });
     } catch (err) {
         console.log("Error:", err.message);
         res.status(500).json({ message: "Internal server error", success: false, error: err.message });
@@ -348,43 +394,43 @@ const filterInventory = async (req, res) => {
     }
 
     try {
-        let query = `SELECT * FROM store_inventory WHERE store_id = $1`;
+        let query = INVENTORY_SELECT;
         const values = [storeId];
         let index = 2; // for parameterized queries
 
         // Add filters dynamically
         if (sku) {
-            query += ` AND sku ILIKE $${index}`;
+            query += ` AND si.store_item_sku ILIKE $${index}`;
             values.push(`%${sku}%`);
             index++;
         }
         if (category) {
-            query += ` AND category ILIKE $${index}`;
+            query += ` AND i.category ILIKE $${index}`;
             values.push(`%${category}%`);
             index++;
         }
         if (status) {
-            query += ` AND status ILIKE $${index}`;
+            query += ` AND si.status ILIKE $${index}`;
             values.push(`%${status}%`);
             index++;
         }
         if (minStock) {
-            query += ` AND quantity >= $${index}`;
+            query += ` AND si.quantity >= $${index}`;
             values.push(Number(minStock));
             index++;
         }
         if (maxStock) {
-            query += ` AND quantity <= $${index}`;
+            query += ` AND si.quantity <= $${index}`;
             values.push(Number(maxStock));
             index++;
         }
         if (minPrice) {
-            query += ` AND price >= $${index}`;
+            query += ` AND si.sell_price >= $${index}`;
             values.push(Number(minPrice));
             index++;
         }
         if (maxPrice) {
-            query += ` AND price <= $${index}`;
+            query += ` AND si.sell_price <= $${index}`;
             values.push(Number(maxPrice));
             index++;
         }
@@ -417,15 +463,15 @@ const searchInventory = async (req, res) => {
     }
 
     try {
-        let sql = `SELECT * FROM store_inventory WHERE store_id = $1`;
+        let sql = INVENTORY_SELECT;
         const values = [storeId];
         let index = 2;
 
         if (query) {
             sql += ` AND (
-                store_item_name ILIKE $${index} OR  
-                store_item_sku ILIKE $${index} OR 
-                status ILIKE $${index}
+                si.store_item_name ILIKE $${index} OR  
+                si.store_item_sku ILIKE $${index} OR 
+                si.status ILIKE $${index}
             )`;
             values.push(`%${query}%`);
         }

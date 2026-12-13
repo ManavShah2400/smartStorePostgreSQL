@@ -1,13 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const verifyToken = require("../Middlewares/uservalidation");
-const authorizedRoles = require("../middlewares/roleMiddleware");
+const storeAccess = require('../Middlewares/storeAccess');
+const authorizedRoles = require("../Middlewares/roleMiddleware");
 const SalesAndProfileController = require('../Controller/SalesReportController');
 
 router.get(
     '/getTotal/:storeId',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     SalesAndProfileController.getExpenseSummary
 )
 
@@ -16,6 +18,7 @@ router.post(
     '/upload/:storeId',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     SalesAndProfileController.addSales
 )
 
@@ -24,6 +27,7 @@ router.put(
     '/:storeId/edit/:id',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     SalesAndProfileController.editSales
 )
 
@@ -32,6 +36,7 @@ router.delete(
     '/:storeId/delete/:id',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     SalesAndProfileController.deleteSales
 )
 

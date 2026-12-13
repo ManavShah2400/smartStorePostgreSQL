@@ -90,7 +90,7 @@ const login = async (req, res) => {
             `SELECT s.id, s.business_name 
              FROM stores s
              JOIN user_stores us ON s.id = us.store_id
-             WHERE us.user_id=$1`, [user.id]
+             WHERE us.user_id=$1 AND us.status='active'`, [user.id]
         );
         const storeIds = storeRows.map(store => ({ id: store.id.toString(), name: store.business_name }));
 
@@ -119,6 +119,9 @@ const login = async (req, res) => {
 const getUserDetails = async (req, res) => {
     try {
         const { id } = req.params;
+        if (String(req.user.id) !== String(id)) {
+            return res.status(403).json({ message: "Access denied", success: false });
+        }
         const { rows } = await pool.query(
             "SELECT id, name, email, role, phone, created_at, updated_at FROM users WHERE id=$1", [id]);
         if (!rows[0]) return res.status(404).json({ message: "User not found", success: false });
@@ -147,12 +150,17 @@ const forgotPassword = async (req, res) => {
             [token, expiry, user.id]
         );
 
+        // The reset page lives in the frontend. Never send the token back in the response.
+        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
         await sendEmail(email,
-            "Password Reset Request", `Reset your password: http://localhost:4000/reset-password?token=${token}`);
+            "Password Reset Request", `Reset your password: ${frontendUrl}/reset-password?token=${token}`);
 
-        res.status(200).json({ message: `Email sent to ${email}`, success: true, token });
+        res.status(200).json({ message: `Email sent to ${email}`, success: true });
 
     } catch (err) {
+        if (err.code === 'EMAIL_FAILED') {
+            return res.status(502).json({ message: "The reset email could not be sent. Please try again later.", success: false });
+        }
         res.status(500).json({ message: "Internal server error", success: false, error: err.message });
     }
 };

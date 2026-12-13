@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const verifyToken = require("../Middlewares/uservalidation");
-const authorizedRoles = require("../middlewares/roleMiddleware");
+const storeAccess = require('../Middlewares/storeAccess');
+const authorizedRoles = require("../Middlewares/roleMiddleware");
 const OperatingCostController = require('../Controller/OperationalCostController');
 
 //To add cost
@@ -9,6 +10,7 @@ router.post(
     '/add/:storeId',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     OperatingCostController.addOperatingCost
 )
 
@@ -17,6 +19,7 @@ router.get(
     '/getCost/:storeId/:monthYear',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     OperatingCostController.getOperatingCost
 )
 
@@ -25,6 +28,7 @@ router.put(
     '/:storeId/edit/:id',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     OperatingCostController.editOperatingCost
 )
 
@@ -33,6 +37,7 @@ router.delete(
     '/:storeId/delete/:id',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     OperatingCostController.deleteOperatingCost
 )
 

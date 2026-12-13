@@ -4,7 +4,7 @@ const addOperatingCost = async (req, res) => {
     const { storeId } = req.params;
     const { date, category, amount, description, staff_id } = req.body;
     try {
-        if (!storeId) res.status(400).json({ message: "Invlaid Store Id", success: false });
+        if (!storeId) return res.status(400).json({ message: "Invlaid Store Id", success: false });
         if (!date || !category || !amount) {
             return res.status(400).json({ message: "Missing required fields", success: false });
         }

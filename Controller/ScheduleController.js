@@ -25,7 +25,10 @@ const getSchedule = async (req, res) => {
         if (!storeId) return res.status(400).json({ message: "Invalid Store Id", success: false });
 
         const { rows: scheduleResult } = await pool.query(
-            `SELECT * FROM schedules WHERE store_id = $1`,
+            `SELECT s.*, u.name, u.role
+             FROM schedules s JOIN users u ON u.id = s.user_id
+             WHERE s.store_id = $1
+             ORDER BY s.shift_date, s.start_time`,
             [storeId]
         );
 

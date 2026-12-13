@@ -1,7 +1,8 @@
 const express = require("express");
 const router = express.Router();
 const verifyToken = require("../Middlewares/uservalidation");
-const authorizedRoles = require("../middlewares/roleMiddleware");
+const authorizedRoles = require("../Middlewares/roleMiddleware");
+const storeAccess = require('../Middlewares/storeAccess');
 const storeController = require('../Controller/StoreController');
 
 
@@ -26,6 +27,7 @@ router.get(
   '/storeId/:id',
   verifyToken,
   authorizedRoles('Owner', 'Manager'),
+  storeAccess((req) => req.params.id),
   storeController.getStoreById
 )
 
@@ -34,6 +36,7 @@ router.put(
   '/storeId/:id',
   verifyToken,
   authorizedRoles('Owner', 'Manager'),
+  storeAccess((req) => req.params.id),
   storeController.updateStore
 )
 
