@@ -5,6 +5,13 @@ import sys
 import time
 import re
 
+def parse_price(value: str):
+    """Return the price as a float, or None when the cell is blank or not a number."""
+    try:
+        return float(re.sub(r'[^\d\.]', '', value))
+    except ValueError:
+        return None
+
 def process_and_output_inventory(csv_data_string: str):
     try:
         csvfile = io.StringIO(csv_data_string)
@@ -29,14 +36,8 @@ def process_and_output_inventory(csv_data_string: str):
                 continue
 
             # Clean numeric price
-            cleaned_sellPrice_str = re.sub(r'[^\d\.]', '', sellPrice)
-            cleaned_price_str = re.sub(r'[^\d\.]', '', price)
-            try:
-                sell_price = float(cleaned_sellPrice_str)
-                cost_price = float(cleaned_price_str)
-            except:
-                cost_price = 0.0
-                sell_price = 0.0
+            sell_price = parse_price(sellPrice)
+            cost_price = parse_price(price)
 
             # Build item object matching Postgres schema
             item_doc = {

@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const verifyToken = require("../Middlewares/uservalidation");
-const authorizedRoles = require("../middlewares/roleMiddleware");
+const storeAccess = require('../Middlewares/storeAccess');
+const authorizedRoles = require("../Middlewares/roleMiddleware");
 const Staffcontroller = require('../Controller/StaffController');
 
 //To create Staff
@@ -9,6 +10,7 @@ router.post(
     '/create',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess((req) => req.body?.storeId),
     Staffcontroller.createStaff
 )
 
@@ -17,6 +19,7 @@ router.get(
     '/:storeId',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     Staffcontroller.getStaff
 )
 
@@ -25,6 +28,7 @@ router.put(
     '/:storeId/staffId/:id',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     Staffcontroller.editStaff
 )
 
@@ -33,6 +37,7 @@ router.delete(
     '/:storeId/staffId/:id',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     Staffcontroller.deleteStaff
 )
 
@@ -41,6 +46,7 @@ router.put(
     '/:storeId/remove/:id',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     Staffcontroller.removeStaff
 )
 module.exports = router;

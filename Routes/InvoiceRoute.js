@@ -2,7 +2,8 @@ const express = require("express");
 const multer = require("multer");
 const InvoiceController = require("../Controller/InvoiceController");
 const verifyToken = require("../Middlewares/uservalidation");
-const authorizedRoles = require("../middlewares/roleMiddleware");
+const storeAccess = require('../Middlewares/storeAccess');
+const authorizedRoles = require("../Middlewares/roleMiddleware");
 // const { TextractClient } = require("@aws-sdk/client-textract");
 
 const router = express.Router();
@@ -23,6 +24,7 @@ const upload = multer({ storage: storage });
 // Upload Invoice
 router.post(
     "/upload",
+    verifyToken,
     upload.single("file"), // Use memory storage for consistency
     InvoiceController.uploadInvoice
 );
@@ -32,6 +34,7 @@ router.post(
     '/match-item',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess((req) => req.body?.storeId),
     InvoiceController.matchItems
 );
 
@@ -39,6 +42,7 @@ router.post(
 router.post(
     "/save/:storeId",
     verifyToken,
+    storeAccess(),
     InvoiceController.saveInvoice
 );
 
@@ -46,6 +50,7 @@ router.post(
 router.put(
     "/:storeId/edit/:id",
     verifyToken,
+    storeAccess(),
     InvoiceController.editInvoice
 );
 
@@ -54,12 +59,16 @@ router.get(
     "/getInvoice/:storeId/:monthYear",
     verifyToken,
     authorizedRoles("Owner", "Manager"),
+    storeAccess(),
     InvoiceController.getInvoice
 );
 
 // Upload Master Inventory (ensure no conflict with other routers)
 router.post(
     "/sync-master-inventory/:storeId",
+    verifyToken,
+    authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     upload.single("csvContent"),
     InvoiceController.masterList
 );
@@ -69,6 +78,7 @@ router.delete(
     '/:storeId/delete/:id',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
+    storeAccess(),
     InvoiceController.deleteInvoice
 )
 

@@ -1,13 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const verifyToken = require('../Middlewares/uservalidation');
-const authorizedRoles = require("../middlewares/roleMiddleware");
+const storeAccess = require('../Middlewares/storeAccess');
+const authorizedRoles = require("../Middlewares/roleMiddleware");
 const SchduleController = require('../Controller/ScheduleController');
 
 router.post(
     '/create-schedule',
     verifyToken,
     authorizedRoles("Owner", "Manager"),
+    storeAccess((req) => req.body?.storeId),
     SchduleController.createScedhule
 )
 
@@ -15,6 +17,7 @@ router.post(
 router.get(
     '/get/:storeId',
     verifyToken,
+    storeAccess(),
     SchduleController.getSchedule
 
 )
@@ -23,6 +26,7 @@ router.get(
 router.put(
     '/:storeId/scheduleId/:id',
     verifyToken,
+    storeAccess(),
     SchduleController.editSchedule
 )
 
@@ -30,6 +34,7 @@ router.put(
 router.delete(
     '/:storeId/delete/:id',
     verifyToken,
+    storeAccess(),
     SchduleController.deleteSchedule
 )
 module.exports = router;

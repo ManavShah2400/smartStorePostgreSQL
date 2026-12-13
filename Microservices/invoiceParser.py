@@ -5,7 +5,6 @@ import time
 import uuid
 import re
 import sys
-from bson import ObjectId
 from botocore.exceptions import ClientError
 from io import BytesIO
 
@@ -52,8 +51,11 @@ def parse_expense_response(expense_response):
         'DESCRIPTION': 'Item Name',
         'PRODUCT DESCRIPTION': 'Item Name',
         'DETAILS': 'Item Name',
+        # UNIT_PRICE and QUANTITY are the names Textract itself uses
+        'UNIT_PRICE': 'Unit Price',
         'UNIT PRICE': 'Unit Price',
-        'Unit Price': 'Unit Price',
+        'QUANTITY': 'Quantity',
+        'QTY': 'Quantity',
         'U/PRICE': 'Unit Price',
         'PRICE EACH': 'Unit Price',
         'CASE PRICE': 'Case Price',
@@ -126,6 +128,8 @@ def parse_expense_response(expense_response):
                     extracted_item["Unit Price"] = field_text
                 elif output_key == 'Case Price' and not extracted_item["Case Price"]:
                     extracted_item["Case Price"] = field_text
+                elif output_key == 'Quantity' and not extracted_item["Quantity"]:
+                    extracted_item["Quantity"] = field_text
                 elif output_key == 'Vendor Item Id' and not extracted_item["Vendor Item Id"]:
                     extracted_item["Vendor Item Id"] = field_text
 

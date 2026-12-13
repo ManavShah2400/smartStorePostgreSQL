@@ -27,13 +27,14 @@ const getExpenseSummary = async (req, res) => {
         const startMonth = months[0].startOf("month").toDate();
         const endMonth = months[months.length - 1].endOf("month").toDate();
 
-        // Get sales for the requested month (pagination)
+        // Get sales for the requested month (pagination).
+        // A sale belongs to the month it starts in, the same rule the 6 month chart uses.
         const salesQuery = `
             SELECT *
             FROM sales
             WHERE store_id = $1
               AND "from" >= $2
-              AND "to" < $3
+              AND "from" < $3
             ORDER BY "from" DESC
             OFFSET $4 LIMIT $5`;
         const salesCountQuery = `
@@ -41,7 +42,7 @@ const getExpenseSummary = async (req, res) => {
             FROM sales
             WHERE store_id = $1
               AND "from" >= $2
-              AND "to" < $3`;
+              AND "from" < $3`;
         const [salesResult, salesCountResult] = await Promise.all([
             pool.query(salesQuery, [storeId, startDate, endDate, skip, limit]),
             pool.query(salesCountQuery, [storeId, startDate, endDate])
@@ -66,7 +67,7 @@ const getExpenseSummary = async (req, res) => {
             FROM sales
             WHERE store_id = $1
               AND "from" >= $2
-              AND "to" < $3`;
+              AND "from" < $3`;
         const totalSalesResult = await pool.query(totalSalesQuery, [storeId, startDate, endDate]);
         const totalSales = parseFloat(totalSalesResult.rows[0].total_sales);
 
@@ -208,7 +209,7 @@ const editSales = async (req, res) => {
             const column = key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
 
             if (allowedColumns.includes(column)) {
-                setClauses.push(`${column} = $${index}`);
+                setClauses.push(`"${column}" = $${index}`); // quoted: from and to are SQL keywords
                 values.push(value);
                 index++;
             }
@@ -253,7 +254,7 @@ const deleteSales = async (req, res) => {
         if (deleteResult.rowCount === 0)
             return res.status(404).json({ message: "Sales report not found", success: false });
 
-        res.status(200).json({ message: "Sales report deleted successfully", success: false });
+        res.status(200).json({ message: "Sales report deleted successfully", success: true });
     } catch (err) {
         console.log("Error:", err.message);
         res.status(500).json({ message: "Internal server error", success: false, error: err.message });

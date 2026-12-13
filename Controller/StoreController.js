@@ -9,6 +9,10 @@ const createStore = async (req, res) => {
             return res.status(400).json({ message: "Business Name and Business Type is missing", success: false });
         }
 
+        if (String(ownerId) !== String(req.user.id)) {
+            return res.status(403).json({ message: "You can only create stores for yourself", success: false });
+        }
+
         //Validate Owner
         const owner = await pool.query("SELECT id FROM users WHERE id=$1 AND role = 'Owner'", [ownerId]);
 
@@ -61,6 +65,9 @@ const updateStore = async (req, res) => {
             const column = key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
 
             if (allowedColumns.includes(column)) {
+                if (['business_name', 'business_type'].includes(column) && !value) {
+                    return res.status(400).json({ message: "Business Name and Business Type cannot be empty", success: false });
+                }
                 setClauses.push(`${column} = $${index}`);
                 values.push(value);
                 index++;
@@ -68,9 +75,6 @@ const updateStore = async (req, res) => {
         }
         if (!setClauses.length) {
             return res.status(400).json({ message: "No valid fields to update", success: false });
-        }
-        if (!business_name || !business_type) {
-            return res.status(400).json({ message: "Missing require fields", success: false });
         }
 
         // Always update updated_at timestamp
@@ -102,12 +106,14 @@ const getStoreDetails = async (req, res) => {
     const { ownerId } = req.params;
     try {
         if (!ownerId) return res.status(400).json({ message: "Owner Id missing", success: false });
+        if (String(ownerId) !== String(req.user.id)) {
+            return res.status(403).json({ message: "Access denied", success: false });
+        }
 
         const { rows: store } = await pool.query(
-            `SELECT s.* FROM stores s JOIN user_stores us on s.id = us.store_id WHERE us.user_id = $1`,
+            `SELECT s.* FROM stores s JOIN user_stores us on s.id = us.store_id WHERE us.user_id = $1 AND us.status = 'active'`,
             [ownerId]
         );
-        console.log(store);
         if (store.length === 0) return res.status(404).json({ message: "Store not found", success: false });
 
         res.status(200).json({ message: "Store fetch successfully", success: true, data: store });
@@ -127,11 +133,11 @@ const getStoreById = async (req, res) => {
             [id]
         );
 
-        if (!storeById.rowCount === 0) {
+        if (storeById.length === 0) {
             return res.status(404).json({ message: "Store not found", success: false });
         }
 
-        res.status(200).json({ message: "Store fetch successfully", success: false, data: storeById });
+        res.status(200).json({ message: "Store fetch successfully", success: true, data: storeById });
     } catch (err) {
         console.log("Error:", err.message);
         res.status(500).json({ message: "Internal Server Error", success: false, error: err.message });

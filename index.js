@@ -2,7 +2,7 @@ const express = require('express');
 const app = express();
 const cors = require('cors');
 require('dotenv').config();
-const { Pool } = require('pg');
+const pool = require('./db');
 // const multer = require('multer');
 // const { PYTHON_SCRIPT_PATH_GLOBAL, PYTHON_SCRIPT_PATH_INVOICE } = require('./config');
 // Routes
@@ -19,9 +19,6 @@ const salesAndProfileRoutes = require('./Routes/SalesReportRoute');
 const DashboardRoutes = require('./Routes/DashboardRoute');
 // const CustomerRoutes = require('./Routes/CustomerRoutes');
 
-const PORT = process.env.PORT || 5433;
-
-
 // const storage = multer.memoryStorage();
 // const upload = multer({ storage: storage });
 
@@ -31,17 +28,8 @@ app.use(express.json());
 
 const SERVER_PORT = process.env.SERVER_PORT || 4000;
 
-const pool = new Pool({
-  user: process.env.PG_USER,       // pgAdmin username
-  host: process.env.PG_HOST,
-  database: process.env.PG_DATABASE, // your database name
-  password: process.env.PG_PASSWORD,
-  port: PORT,
-  options: '-c timezone=America/New_York',
-});
-
 // Test connection
-pool.connect()
+pool.query('SELECT 1')
   .then(() => console.log("Connected to PostgreSQL"))
   .catch(err => console.error("Postgres connection error:", err));
 

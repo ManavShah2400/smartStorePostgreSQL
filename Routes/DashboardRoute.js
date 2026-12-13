@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const verifyToken = require("../Middlewares/uservalidation");
-const authorizedRoles = require("../middlewares/roleMiddleware");
+const storeAccess = require('../Middlewares/storeAccess');
+const authorizedRoles = require("../Middlewares/roleMiddleware");
 const DashboardController = require('../Controller/DashboardController');
 
 
@@ -10,6 +11,7 @@ router.get(
     '/owner/:storeId',
     verifyToken,
     authorizedRoles('Owner'),
+    storeAccess(),
     DashboardController.OwnerDashboard
 )
 
