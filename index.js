@@ -23,10 +23,17 @@ const CustomerRoutes = require('./Routes/CustomerRoute');
 // const upload = multer({ storage: storage });
 
 // // Middleware
-app.use(cors());
+// CORS_ORIGIN: comma-separated list of allowed frontend origins (e.g. your Netlify URL).
+// Unset = allow any origin (fine for local development).
+const allowedOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+app.use(cors(allowedOrigins.length ? { origin: allowedOrigins } : undefined));
 app.use(express.json());
 
-const SERVER_PORT = process.env.SERVER_PORT || 4000;
+// Hosts like Render set PORT; SERVER_PORT is kept for local setups.
+const SERVER_PORT = process.env.PORT || process.env.SERVER_PORT || 4000;
 
 // Test connection
 pool.query('SELECT 1')
@@ -42,6 +49,16 @@ const query = async (text, params) => {
     throw err;
   }
 };
+// Health check for the host (and a quick "is the backend up?" test)
+app.get('/health', async (req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'database unreachable' });
+  }
+});
+
 // API Routes
 app.use('/auth', authRoute);
 app.use('/store', storeRoute);
