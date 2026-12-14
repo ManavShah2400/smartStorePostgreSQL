@@ -18,6 +18,7 @@ const operatinfCostRoutes = require('./Routes/OperatingRoute');
 const salesAndProfileRoutes = require('./Routes/SalesReportRoute');
 const DashboardRoutes = require('./Routes/DashboardRoute');
 const CustomerRoutes = require('./Routes/CustomerRoute');
+const PosRoutes = require('./Routes/PosRoute');
 
 // const storage = multer.memoryStorage();
 // const upload = multer({ storage: storage });
@@ -30,7 +31,8 @@ const allowedOrigins = (process.env.CORS_ORIGIN || '')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 app.use(cors(allowedOrigins.length ? { origin: allowedOrigins } : undefined));
-app.use(express.json());
+// POS syncs can carry a few thousand item rows
+app.use(express.json({ limit: '5mb' }));
 
 // Hosts like Render set PORT; SERVER_PORT is kept for local setups.
 const SERVER_PORT = process.env.PORT || process.env.SERVER_PORT || 4000;
@@ -72,6 +74,7 @@ app.use('/operatingCost', operatinfCostRoutes);
 app.use('/salesAndProfile', salesAndProfileRoutes);
 app.use('/dashboard', DashboardRoutes);
 app.use('/customer', CustomerRoutes);
+app.use('/pos', PosRoutes);
 
 app.listen(SERVER_PORT, () => console.log(`App listening on ${SERVER_PORT}`));
 module.exports = { query, pool };
