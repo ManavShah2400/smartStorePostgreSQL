@@ -8,7 +8,7 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env'), quiet: true });
 const parse = require('./parse');
 const mock = require('./mock');
-const { Commander } = require('./commander');
+const { Commander, pluXml } = require('./commander');
 
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
@@ -22,6 +22,9 @@ const config = {
     once: flag('--once'),
     dryRun: flag('--dry-run'),
     backfill: Number(opt('--backfill', 0)) || 0,
+    // How queued price changes reach the POS: mock = mark them applied (no POS), log = only print the XML
+    // and report failure (safe default for a real store until the write command is confirmed), live = send.
+    pricePush: (process.env.PRICE_PUSH || (flag('--mock') || (process.env.MODE || 'mock') === 'mock' ? 'mock' : 'log')).toLowerCase(),
 };
 const log = (...m) => console.log(new Date().toLocaleString(), '-', ...m);
 
@@ -91,6 +94,36 @@ const sync = async (cycle) => {
     return true;
 };
 
+const getJson = async (path) => {
+    const res = await fetch(`${config.url}${path}`, { headers: { 'X-Agent-Key': config.key } });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`SmartStore answered ${res.status}: ${json.message || ''}`);
+    return json;
+};
+
+// New prices from Scan Invoice -> POS price book
+const pushPrices = async () => {
+    if (config.dryRun) return;
+    const { data: changes = [] } = await getJson('/pos/agent/price-changes');
+    if (!changes.length) return;
+    let results;
+    if (config.pricePush === 'mock') {
+        results = changes.map((c) => ({ id: c.id, ok: true }));
+    } else if (config.pricePush === 'live' && commander) {
+        try {
+            results = await commander.updatePrices(changes);
+        } catch (err) {
+            results = changes.map((c) => ({ id: c.id, ok: false, error: `Could not reach the POS: ${err.message}` }));
+        }
+    } else {
+        console.log(pluXml(changes));
+        results = changes.map((c) => ({ id: c.id, ok: false, error: 'Price push to the POS is not turned on yet (PRICE_PUSH=log). Enter this price at the register.' }));
+    }
+    await post('/pos/agent/price-changes/result', { results });
+    const ok = results.filter((r) => r.ok).length;
+    log(`Price changes: ${ok} applied, ${results.length - ok} failed (${config.pricePush})`);
+};
+
 const main = async () => {
     if (!config.key && !config.dryRun) {
         console.error('AGENT_KEY is missing. Create one in SmartStore > Store Settings > POS connection and put it in .env');
@@ -101,6 +134,7 @@ const main = async () => {
     do {
         try {
             await sync(cycle);
+            await pushPrices().catch((err) => log('Price push failed, will retry next round:', err.message));
         } catch (err) {
             log('Sync failed, will retry next round:', err.message);
             if (config.once) process.exitCode = 1;

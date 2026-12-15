@@ -19,6 +19,7 @@ const salesAndProfileRoutes = require('./Routes/SalesReportRoute');
 const DashboardRoutes = require('./Routes/DashboardRoute');
 const CustomerRoutes = require('./Routes/CustomerRoute');
 const PosRoutes = require('./Routes/PosRoute');
+const InvoiceScanRoutes = require('./Routes/InvoiceScanRoute');
 
 // const storage = multer.memoryStorage();
 // const upload = multer({ storage: storage });
@@ -75,6 +76,7 @@ app.use('/salesAndProfile', salesAndProfileRoutes);
 app.use('/dashboard', DashboardRoutes);
 app.use('/customer', CustomerRoutes);
 app.use('/pos', PosRoutes);
+app.use('/invoice-scan', InvoiceScanRoutes);
 
 app.listen(SERVER_PORT, () => console.log(`App listening on ${SERVER_PORT}`));
 module.exports = { query, pool };

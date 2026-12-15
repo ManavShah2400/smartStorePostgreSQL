@@ -53,3 +53,24 @@ against your Commander's real output before live mode is trusted.
 
 Endpoints: `GET /pos/:storeId/live`, `/daily?date=YYYY-MM-DD`, `/monthly?month=YYYY-MM` (Owner, Manager);
 `GET|POST /pos/:storeId/agents`, `DELETE /pos/:storeId/agents/:id` (Owner).
+
+## Scan Invoice (cost, suggested price, department, send to POS)
+
+Inventory > Scan Invoice reads a vendor invoice (PDF, phone photo, or the distributor's CSV), shows every line with its
+unit cost, current price, department and a suggested price, and on **Add to inventory** updates costs, prices,
+departments and stock, optionally saves the invoice as an expense, and queues the new prices for the POS.
+
+- Reading: `INVOICE_PARSER=claude` (default) sends the PDF/photo to Claude (`claude-opus-5-5`) and needs
+  `ANTHROPIC_API_KEY`. `mock` returns a sample invoice so the screens can be tried without a key. CSV files are read
+  locally. `textract` keeps the older AWS path (no UPCs).
+- Suggested price = unit cost / (1 - department margin), rounded up to the next price ending in 9 cents.
+  Margins are set per department on the same page (defaults are a starting point, change them).
+- Matching: by UPC (leading zeros and check digit ignored), then by closest name. Name matches are shown for checking.
+- POS: changed or new prices go to `pos_price_changes`. The store agent picks them up every poll
+  (`GET /pos/agent/price-changes`) and reports back. `PRICE_PUSH=mock` marks them applied, `log` (default in live mode)
+  only prints the XML, `live` writes to the Commander. **The Commander write command (`uPLUs`) and its XML are not
+  confirmed**; check with your Verifone dealer before using `live`.
+
+Endpoints: `POST /invoice-scan/:storeId` (file), `GET /invoice-scan/:storeId[/:id]`, `POST /invoice-scan/:storeId/:id/apply`,
+`GET|POST|PUT|DELETE /invoice-scan/:storeId/departments[/:id]`, `GET /pos/:storeId/price-changes`,
+`DELETE /pos/:storeId/price-changes/:id`, `POST /pos/:storeId/price-changes/:id/retry`.

@@ -554,4 +554,5 @@ module.exports = {
   editInvoice,
   getInvoice,
   deleteInvoice,
+  runPythonInvoice,
 };
