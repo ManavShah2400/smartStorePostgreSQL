@@ -80,5 +80,18 @@ app.use('/pos', PosRoutes);
 app.use('/invoice-scan', InvoiceScanRoutes);
 app.use('/lottery', LotteryRoutes);
 
+// Unknown API paths and broken request bodies answer in JSON like every other route
+app.use((req, res) => res.status(404).json({ message: 'Not found', success: false }));
+app.use((err, req, res, next) => {
+    if (err.type === 'entity.parse.failed') {
+        return res.status(400).json({ message: 'The request body is not valid JSON', success: false });
+    }
+    if (err.type === 'entity.too.large') {
+        return res.status(413).json({ message: 'The request is too large', success: false });
+    }
+    console.error('Unhandled error:', err);
+    res.status(500).json({ message: 'Internal server error', success: false });
+});
+
 app.listen(SERVER_PORT, () => console.log(`App listening on ${SERVER_PORT}`));
 module.exports = { query, pool };

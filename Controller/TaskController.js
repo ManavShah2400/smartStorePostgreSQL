@@ -37,7 +37,6 @@ const getTask = async (req, res) => {
             [storeId]
         );
 
-        if (taskResult.length === 0) return res.status(400).json({ message: "Task not found", success: false });
 
         res.status(200).json({ message: "Tasks fetch successfully", success: true, data: taskResult });
     } catch (err) {

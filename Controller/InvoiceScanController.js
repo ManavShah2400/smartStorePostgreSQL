@@ -107,6 +107,7 @@ const scan = async (req, res) => {
         );
         res.json({ success: true, data: rows[0], departments });
     } catch (err) {
+        if (err.status === 400) return res.status(400).json({ message: err.message, success: false });
         console.error('Invoice scan error:', err);
         const msg = /api[_ ]key|authentication|credential/i.test(err.message)
             ? 'Invoice reading is not set up: add ANTHROPIC_API_KEY to the backend .env (or set INVOICE_PARSER=mock to try it).'

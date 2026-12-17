@@ -54,7 +54,6 @@ const getOperatingCost = async (req, res) => {
             [storeId, startDate, endDate]
         );
 
-        if (result.length === 0) return res.status(400).json({ message: "No Operating cost found", success: false });
 
         res.status(200).json({
             message: "Operating Cost fetch successfully",

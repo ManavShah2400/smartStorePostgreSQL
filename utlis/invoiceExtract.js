@@ -9,6 +9,9 @@
 // CSV / Excel-exported files are always read locally, no API call.
 const { z } = require('zod');
 
+// A problem with the uploaded file (not the server): the API answers 400, not 500
+const badInput = (message) => Object.assign(new Error(message), { status: 400 });
+
 const CLAUDE_MODEL = process.env.INVOICE_MODEL || 'claude-opus-5-5';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
@@ -91,7 +94,7 @@ const readWithClaude = async (file, departments) => {
     } else if (IMAGE_TYPES.includes(mime)) {
         block = { type: 'image', source: { type: 'base64', media_type: mime, data: file.buffer.toString('base64') } };
     } else {
-        throw new Error(`Can't read ${mime || 'this file type'}. Use a PDF, JPG/PNG photo or CSV.`);
+        throw badInput(`Can't read ${mime || 'this file type'}. Use a PDF, JPG/PNG photo or CSV.`);
     }
 
     const client = new Anthropic.default();
@@ -115,7 +118,7 @@ const readWithClaude = async (file, departments) => {
         }],
     });
     if (response.stop_reason === 'refusal') throw new Error('The invoice could not be read (declined).');
-    if (response.stop_reason === 'max_tokens') throw new Error('Invoice too long to read in one go. Split it into fewer pages.');
+    if (response.stop_reason === 'max_tokens') throw badInput('Invoice too long to read in one go. Split it into fewer pages.');
     if (!response.parsed_output) throw new Error('Could not read the invoice.');
     return response.parsed_output;
 };
@@ -158,7 +161,7 @@ const readCsv = (buffer) => {
     const rows = parseCsv(buffer.toString('utf8').replace(/^﻿/, ''));
     // The header is the first row that names a description column
     const headerIdx = rows.findIndex((r) => r.some((c) => CSV_FIELDS.description.includes(c.trim().toLowerCase())));
-    if (headerIdx < 0) throw new Error('CSV needs a header row with a Description column.');
+    if (headerIdx < 0) throw badInput('CSV needs a header row with a Description column.');
     const header = rows[headerIdx].map((h) => h.trim().toLowerCase());
     const col = {};
     for (const [field, names] of Object.entries(CSV_FIELDS)) {
