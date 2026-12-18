@@ -21,6 +21,7 @@ const CustomerRoutes = require('./Routes/CustomerRoute');
 const PosRoutes = require('./Routes/PosRoute');
 const InvoiceScanRoutes = require('./Routes/InvoiceScanRoute');
 const LotteryRoutes = require('./Routes/LotteryRoute');
+const ActivityRoutes = require('./Routes/ActivityRoute');
 
 // const storage = multer.memoryStorage();
 // const upload = multer({ storage: storage });
@@ -79,6 +80,7 @@ app.use('/customer', CustomerRoutes);
 app.use('/pos', PosRoutes);
 app.use('/invoice-scan', InvoiceScanRoutes);
 app.use('/lottery', LotteryRoutes);
+app.use('/activity', ActivityRoutes);
 
 // Unknown API paths and broken request bodies answer in JSON like every other route
 app.use((req, res) => res.status(404).json({ message: 'Not found', success: false }));

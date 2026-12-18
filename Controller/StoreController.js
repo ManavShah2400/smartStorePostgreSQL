@@ -1,8 +1,9 @@
 const pool = require('../db');
+const { MODULES, BUSINESS_TYPES, businessTypeFor, resolveModules, defaultModulesFor, cleanModules } = require('../utlis/modules');
 
 const createStore = async (req, res) => {
     try {
-        const { ownerId, business_type, business_name, address, city, state, zipcode, phone } = req.body;
+        const { ownerId, business_type, business_name, address, city, state, zipcode, phone, modules } = req.body;
 
         //Check for missing value
         if (!ownerId || !business_type || !business_name) {
@@ -20,12 +21,19 @@ const createStore = async (req, res) => {
             return res.status(400).json({ message: "Owner not found", success: false });
         }
 
+        // Modules: what the owner picked, else the usual set for this kind of business
+        let storeModules = defaultModulesFor(business_type);
+        if (modules !== undefined) {
+            storeModules = cleanModules(modules);
+            if (!storeModules) return res.status(400).json({ message: "Unknown module in the list", success: false });
+        }
+
         //insert store into table
         const storeResult = await pool.query(
-            `INSERT INTO stores (business_type, business_name, address, city, state, zipcode, phone)
-            VALUES ($1,$2,$3,$4,$5,$6,$7)
+            `INSERT INTO stores (business_type, business_name, address, city, state, zipcode, phone, modules)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
             RETURNING id`,
-            [business_type, business_name, address, city, state, zipcode, phone]
+            [business_type, business_name, address, city, state, zipcode, phone, JSON.stringify(storeModules)]
         );
         const storeId = storeResult.rows[0].id;
 
@@ -59,6 +67,15 @@ const updateStore = async (req, res) => {
         const setClauses = [];
         const values = [];
         let index = 1;
+
+        // Modules are a list, stored as JSON
+        if (updateData.modules !== undefined) {
+            const storeModules = cleanModules(updateData.modules);
+            if (!storeModules) return res.status(400).json({ message: "Unknown module in the list", success: false });
+            setClauses.push(`modules = $${index}`);
+            values.push(JSON.stringify(storeModules));
+            index++;
+        }
 
         for (const [key, value] of Object.entries(updateData)) {
             // Map camelCase frontend fields to snake_case DB columns if needed
@@ -95,7 +112,7 @@ const updateStore = async (req, res) => {
             return res.status(404).json({ message: "Item not found", success: false });
         }
 
-        res.status(200).json({ message: "Item updated successfully", success: true, data: rows[0] });
+        res.status(200).json({ message: "Store updated successfully", success: true, data: { ...rows[0], modules: resolveModules(rows[0]) } });
     } catch (err) {
         console.log("Error: ", err.message);
         res.status(500).json({ message: "Internal Server Error", error: err.message, success: false });
@@ -144,7 +161,40 @@ const getStoreById = async (req, res) => {
     }
 }
 
+// Business type and switched-on modules of one store. Every member can read it,
+// since menus for employees depend on it too.
+const getStoreSetup = async (req, res) => {
+    const { storeId } = req.params;
+    try {
+        const { rows } = await pool.query(`SELECT id, business_name, business_type, modules FROM stores WHERE id = $1`, [storeId]);
+        if (!rows.length) return res.status(404).json({ message: "Store not found", success: false });
+        const store = rows[0];
+        res.status(200).json({
+            success: true,
+            data: {
+                storeId: store.id,
+                businessName: store.business_name,
+                businessType: store.business_type,
+                // Closest listed type, so older free-text types like "Gas Station" still match a card
+                businessTypeKey: businessTypeFor(store.business_type)?.key || null,
+                modules: resolveModules(store),
+                modulesChosen: Array.isArray(store.modules)
+            }
+        });
+    } catch (err) {
+        console.log("Error:", err.message);
+        res.status(500).json({ message: "Internal Server Error", success: false });
+    }
+}
+
+// The list of business types and modules, for the setup screens
+const getCatalog = (req, res) => {
+    res.status(200).json({ success: true, data: { businessTypes: BUSINESS_TYPES, modules: MODULES } });
+}
+
 module.exports = {
+    getStoreSetup,
+    getCatalog,
     createStore,
     updateStore,
     getStoreDetails,
