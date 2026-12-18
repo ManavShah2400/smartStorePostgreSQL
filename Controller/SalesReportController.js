@@ -1,4 +1,5 @@
 const pool = require('../db');
+const { posMonthlySales, pickSales } = require('../utlis/posSales');
 const moment = require('moment');
 
 const getExpenseSummary = async (req, res) => {
@@ -69,7 +70,11 @@ const getExpenseSummary = async (req, res) => {
               AND "from" >= $2
               AND "from" < $3`;
         const totalSalesResult = await pool.query(totalSalesQuery, [storeId, startDate, endDate]);
-        const totalSales = parseFloat(totalSalesResult.rows[0].total_sales);
+        const manualSales = parseFloat(totalSalesResult.rows[0].total_sales);
+        // POS sales when the POS has this month, else the hand-entered sales
+        const posThisMonth = await posMonthlySales(storeId, startDate, new Date(endDate.getTime() - 86400000));
+        const { sales: totalSales, source: salesSource } =
+            pickSales(posThisMonth, startDate.getFullYear(), startDate.getMonth() + 1, manualSales);
 
         // Operating Costs grouped by category
         const operatingCostsQuery = `
@@ -121,9 +126,10 @@ const getExpenseSummary = async (req, res) => {
             GROUP BY year, month
             ORDER BY year, month`;
 
-        const [monthlySalesResult, monthlyPurchasesResult] = await Promise.all([
+        const [monthlySalesResult, monthlyPurchasesResult, posByMonth] = await Promise.all([
             pool.query(monthlySalesQuery, [storeId, startMonth, endMonth]),
-            pool.query(monthlyPurchasesQuery, [storeId, startMonth, endMonth])
+            pool.query(monthlyPurchasesQuery, [storeId, startMonth, endMonth]),
+            posMonthlySales(storeId, startMonth, endMonth)
         ]);
 
         const mergedData = months.map(m => {
@@ -138,9 +144,12 @@ const getExpenseSummary = async (req, res) => {
                 e => Number(e.year) === y && Number(e.month) === mo
             );
 
+            // POS sales when the POS has this month, else the hand-entered sales
+            const { sales, source } = pickSales(posByMonth, y, mo, sale ? parseFloat(sale.total_sales) : 0);
             return {
                 month: m.format("MMM"),
-                sales: sale ? parseFloat(sale.total_sales) : 0,
+                sales,
+                source,
                 purchases: expense ? parseFloat(expense.total_expense) : 0
             };
         });
@@ -159,6 +168,8 @@ const getExpenseSummary = async (req, res) => {
             totalExpense,
             netProfit,
             totalSales,
+            salesSource,
+            manualSales,
             operatingCosts,
             grandTotal,
             mergedData
