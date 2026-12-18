@@ -14,6 +14,17 @@ router.post(
   storeController.createStore
 );
 
+// Business types and modules (for setup screens)
+router.get("/catalog", verifyToken, storeController.getCatalog);
+
+// Business type + switched-on modules, readable by every member of the store
+router.get(
+  "/:storeId/setup",
+  verifyToken,
+  storeAccess(),
+  storeController.getStoreSetup
+);
+
 // Get stores for each owner
 router.get(
     "/:ownerId",
