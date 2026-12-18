@@ -26,6 +26,7 @@ router.get(
 router.put(
     '/:storeId/scheduleId/:id',
     verifyToken,
+    authorizedRoles("Owner", "Manager"),
     storeAccess(),
     SchduleController.editSchedule
 )
@@ -34,6 +35,7 @@ router.put(
 router.delete(
     '/:storeId/delete/:id',
     verifyToken,
+    authorizedRoles("Owner", "Manager"),
     storeAccess(),
     SchduleController.deleteSchedule
 )

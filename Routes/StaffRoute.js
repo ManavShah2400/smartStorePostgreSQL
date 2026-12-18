@@ -27,7 +27,8 @@ router.get(
 router.put(
     '/:storeId/staffId/:id',
     verifyToken,
-    authorizedRoles('Owner', 'Manager'),
+    // Everyone can edit their own profile; the controller limits Employees to themselves
+    authorizedRoles('Owner', 'Manager', 'Employee'),
     storeAccess(),
     Staffcontroller.editStaff
 )

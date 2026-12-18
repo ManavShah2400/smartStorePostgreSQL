@@ -32,7 +32,6 @@ const getSchedule = async (req, res) => {
             [storeId]
         );
 
-        if (scheduleResult.length === 0) return res.status(400).json({ message: "No schedule found", success: false });
 
         res.status(200).json({ message: "Schedule fetch successfully", success: true, data: scheduleResult });
     } catch (err) {

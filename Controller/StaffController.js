@@ -20,16 +20,28 @@ const findStaffInStore = async (storeId, id) => {
 
 const isOwner = (staff) => staff.role === 'Owner' || staff.role_in_store === 'Owner';
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_RE = /^[0-9]{10}$/;
+// Returns an error message for a bad email or phone, or null when they are fine
+const contactError = ({ email, phone }) => {
+    if (email !== undefined && !EMAIL_RE.test(String(email).trim())) return "Enter a valid email address";
+    if (phone !== undefined && !PHONE_RE.test(String(phone).trim())) return "Phone number must be exactly 10 digits";
+    return null;
+};
+
 const createStaff = async (req, res) => {
-    const { name, email, phone, role, storeId } = req.body;
+    const { name, phone, role, storeId } = req.body;
+    const email = String(req.body.email || '').trim().toLowerCase();
 
     if (!name || !email || !phone || !role) {
         return res.status(400).json({ message: "Missing required fields", success: false });
     }
+    const badContact = contactError({ email, phone });
+    if (badContact) return res.status(400).json({ message: badContact, success: false });
     if (!['Owner', 'Manager', 'Employee'].includes(role)) {
         return res.status(400).json({ message: "Invalid role", success: false });
     }
-    if (role === 'Owner' && req.user.role !== 'Owner') {
+    if (role === 'Owner' && (req.storeRole || req.user.role) !== 'Owner') {
         return res.status(403).json({ message: "Only an owner can add another owner", success: false });
     }
 
@@ -42,7 +54,7 @@ const createStaff = async (req, res) => {
             `SELECT u.id, us.status
              FROM users u
              LEFT JOIN user_stores us ON us.user_id = u.id AND us.store_id = $2
-             WHERE u.email = $1`,
+             WHERE LOWER(u.email) = $1`,
             [email, storeId]
         );
         if (existing[0]?.status === 'active') {
@@ -127,11 +139,18 @@ const editStaff = async (req, res) => {
         if (!staff) return res.status(404).json({ message: "Staff not found", success: false });
 
         const isSelf = String(id) === String(req.user.id);
+        // Employees may only edit their own profile
+        if (!isSelf && !['Owner', 'Manager'].includes(req.storeRole)) {
+            return res.status(403).json({ message: "Access denied", success: false });
+        }
+        const badContact = contactError(updateData);
+        if (badContact) return res.status(400).json({ message: badContact, success: false });
+        if (updateData.email) updateData.email = String(updateData.email).trim().toLowerCase();
         if (isOwner(staff) && !isSelf) {
             return res.status(403).json({ message: "You cannot edit an owner", success: false });
         }
         if ([updateData.role, updateData.role_in_store, updateData.roleInStore].includes('Owner')
-            && req.user.role !== 'Owner') {
+            && (req.storeRole || req.user.role) !== 'Owner') {
             return res.status(403).json({ message: "Only an owner can make someone an owner", success: false });
         }
         // The email is the login: changing someone else's would let you reset their password

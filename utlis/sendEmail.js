@@ -1,6 +1,12 @@
 const nodemailer = require('nodemailer');
 
 const sendEmail = async (to, subject, text) => {
+  // Local development without mail settings: print the email instead of failing,
+  // so staff invites and password resets can still be tested.
+  if ((!process.env.EMAIL_USER || !process.env.EMAIL_PASS) && process.env.NODE_ENV !== 'production') {
+    console.log(`[email not configured] To: ${to}\nSubject: ${subject}\n${text}`);
+    return;
+  }
   try {
     // Set up transporter
     const transporter = nodemailer.createTransport({

@@ -14,7 +14,7 @@ const signup = async (req, res) => {
         }
 
         // Check if user exists
-        const { rows: existingUserRows } = await client.query("SELECT * FROM users WHERE email=$1", [email]);
+        const { rows: existingUserRows } = await client.query("SELECT * FROM users WHERE LOWER(email)=LOWER($1)", [email]);
         if (existingUserRows.length > 0) {
             return res.status(409).json({ message: "User Already Exists", success: false });
         }
@@ -78,21 +78,23 @@ const login = async (req, res) => {
         const { email, password } = req.body;
         if (!email || !password) return res.status(400).json({ message: "All fields are required", success: false });
 
-        const { rows } = await pool.query("SELECT * FROM users WHERE email=$1", [email]);
+        const { rows } = await pool.query("SELECT * FROM users WHERE LOWER(email)=LOWER($1)", [email]);
         const user = rows[0];
-        if (!user) return res.status(404).json({ message: "Auth failed email or password is wrong", success: false });
+        // Same answer for an unknown email and a wrong password, so nobody can probe which emails exist
+        const wrong = () => res.status(401).json({ message: "Email or password is wrong", success: false });
+        if (!user) return wrong();
 
         const isPasswordEqual = await bcrypt.compare(password, user.password);
-        if (!isPasswordEqual) return res.status(404).json({ message: "Login failed", success: false });
+        if (!isPasswordEqual) return wrong();
 
         // Fetch all stores assigned to the user
         const { rows: storeRows } = await pool.query(
-            `SELECT s.id, s.business_name 
+            `SELECT s.id, s.business_name, us.role_in_store
              FROM stores s
              JOIN user_stores us ON s.id = us.store_id
              WHERE us.user_id=$1 AND us.status='active'`, [user.id]
         );
-        const storeIds = storeRows.map(store => ({ id: store.id.toString(), name: store.business_name }));
+        const storeIds = storeRows.map(store => ({ id: store.id.toString(), name: store.business_name, role: store.role_in_store }));
 
         const jwtToken = jwt.sign(
             { email: user.email, id: user.id, role: user.role },
@@ -135,12 +137,14 @@ const getUserDetails = async (req, res) => {
 // Forgot Password
 const forgotPassword = async (req, res) => {
     try {
-        const { email } = req.body;
+        const email = String(req.body.email || '').trim().toLowerCase();
         if (!email) return res.status(400).json({ message: "Email required", success: false });
 
-        const { rows } = await pool.query("SELECT * FROM users WHERE email=$1", [email]);
+        const { rows } = await pool.query("SELECT * FROM users WHERE LOWER(email)=LOWER($1)", [email]);
         const user = rows[0];
-        if (!user) return res.status(404).json({ message: "User not found", success: false });
+        // Same reply whether or not the email has an account, so the form can't be used to find accounts
+        const sent = () => res.status(200).json({ message: "If an account exists for that email, a reset link is on its way.", success: true });
+        if (!user) return sent();
 
         const token = crypto.randomBytes(32).toString("hex");
         const expiry = new Date(Date.now() + 3600000); // 1 hour
@@ -155,7 +159,7 @@ const forgotPassword = async (req, res) => {
         await sendEmail(email,
             "Password Reset Request", `Reset your password: ${frontendUrl}/reset-password?token=${token}`);
 
-        res.status(200).json({ message: `Email sent to ${email}`, success: true });
+        sent();
 
     } catch (err) {
         if (err.code === 'EMAIL_FAILED') {
@@ -170,6 +174,7 @@ const resetPassword = async (req, res) => {
     try {
         const { token, newPassword } = req.body;
         if (!token || !newPassword) return res.status(400).json({ message: "Token and new password required", success: false });
+        if (String(newPassword).length < 8) return res.status(400).json({ message: "Password must be at least 8 characters", success: false });
 
         const { rows } = await pool.query(
             "SELECT * FROM users WHERE reset_token=$1 AND reset_token_expiry > NOW()",
